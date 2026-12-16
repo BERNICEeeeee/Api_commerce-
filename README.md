@@ -107,14 +107,16 @@ npx prisma generate
 La génération de Prisma Client est faite automatiquement lors de la construction
 de l'image Docker.
 
-`MONGODB_URI` est l'URI de la base MongoDB utilisée par le module de commentaires. La fonction de connexion MongoDB existe dans le projet, mais n'est pas appelée automatiquement au démarrage du serveur ; la connexion doit être activée dans le code pour utiliser les routes de commentaires.
+`MONGODB_URI` est l'URI de la base MongoDB utilisée par les commentaires. Au
+démarrage, l'API attend que MongoDB soit joignable ; si la connexion échoue,
+elle ne démarre pas.
 
 ## Variables d'environnement
 
 | Variable | Description | Valeur par défaut |
 | --- | --- | --- |
 | `PORT` | Port HTTP de l'API | `8000` |
-| `COOKIE_SECURE` | Force l'attribut `Secure` du cookie de session | `false` en local ; `true` par défaut avec Compose |
+| `COOKIE_SECURE` | Force l'attribut `Secure` du cookie de session | `true` en production ; Compose local utilise HTTP en développement |
 | `CSRF_SECRET` | Clé dédiée à la signature des jetons CSRF | `JWT_SECRET` |
 | `APP_ORIGIN` | Origine publique de l'API pour le contrôle Origin derrière un proxy HTTPS | Origine de la requête |
 | `DATABASE_URL` | URL PostgreSQL du rôle applicatif (lecture/écriture des données) | Aucune |
@@ -152,70 +154,111 @@ npm start
 
 Par défaut, l'API est disponible à l'adresse `http://localhost:8000`.
 
-### HTTPS local avec Docker Compose
+### Frontend React
 
-Compose utilise PostgreSQL sur le port interne `5432` et l'expose sur
-`localhost:55432` par défaut. Les URL de base de données utilisées par les
-commandes lancées sur l'hôte doivent donc utiliser le port `55432` :
+Dans un premier terminal, démarrez l'API :
 
-```dotenv
-DATABASE_URL=postgresql://api_app:<APP_DB_PASSWORD>@localhost:55432/mon_projet_db?schema=public
-DATABASE_MIGRATION_URL=postgresql://api_migrator:<MIGRATION_DB_PASSWORD>@localhost:55432/mon_projet_db?schema=public
-APP_DB_USER=api_app
-APP_DB_PASSWORD=<mot-de-passe-app>
-MIGRATION_DB_USER=api_migrator
-MIGRATION_DB_PASSWORD=<mot-de-passe-migration>
-POSTGRES_ADMIN_PASSWORD=<mot-de-passe-admin>
+```bash
+npm run dev
 ```
 
-Remplacez les valeurs entre chevrons par des secrets distincts et gardez `.env`
-hors du contrôle de version. Si le port `55432` est déjà occupé, choisissez un
-autre `POSTGRES_HOST_PORT` et utilisez le même port dans les deux URL.
+Dans un second terminal, installez les dépendances du frontend (à faire une seule
+fois), puis démarrez Vite :
 
-Sous Windows, installez mkcert (par exemple avec
-`winget install --id FiloSottile.mkcert -e`), puis rouvrez l'invite de commandes
-et créez un certificat local reconnu par le système :
-
-```cmd
-mkcert -install
-if not exist certs mkdir certs
-mkcert -cert-file certs\localhost.pem -key-file certs\localhost-key.pem localhost 127.0.0.1 ::1
+```bash
+npm install --prefix client
+npm run frontend:dev
 ```
 
-Démarrez PostgreSQL et attendez qu'il soit prêt :
+Ouvrez [http://127.0.0.1:5173](http://127.0.0.1:5173). Le proxy Vite transmet
+les appels API vers `http://localhost:8000`. Le frontend prend en charge le
+catalogue, la recherche, l'inscription, la connexion par cookie de session, le
+jeton CSRF et la gestion du panier. Le paiement n'est pas encore implémenté.
 
-```cmd
-docker compose up -d db
-docker compose exec db pg_isready -U postgres -d mon_projet_db
+Pour générer les fichiers statiques de production :
+
+```bash
+npm run frontend:build
 ```
 
-Pour un volume de base de données déjà initialisé, exécutez une fois le script
-de création des rôles :
+Le résultat est généré dans `client/dist`. Il doit être servi par un serveur
+statique et configuré avec un reverse proxy de même origine vers l'API pour que
+les cookies de session et la protection CSRF fonctionnent correctement.
 
-```cmd
-docker compose exec db sh /docker-entrypoint-initdb.d/01-create-roles.sh
+### Démarrage complet avec Docker Compose
+
+Pour un clone neuf, il faut seulement :
+
+- Docker Desktop (ou Docker Engine) avec Docker Compose v2 ;
+- un fichier `.env` local contenant des secrets de développement uniques.
+
+Copiez le modèle, puis remplacez toutes les valeurs `CHANGE_ME` par des valeurs
+privées. Les mots de passe de base doivent être hexadécimaux afin de pouvoir
+être utilisés sans échappement dans les URL PostgreSQL :
+
+```powershell
+Copy-Item .env.docker.example .env
 ```
 
-Appliquez les migrations depuis l'hôte, puis construisez et démarrez l'API et
-Caddy :
+Pour générer un secret hexadécimal aléatoire sous PowerShell, exécutez ce bloc
+une fois pour chaque mot de passe (base et comptes), puis copiez le résultat
+dans la variable correspondante du `.env` :
 
-```cmd
-npx prisma migrate deploy
-docker compose up --build -d
-docker compose ps
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
 ```
 
-Caddy sert l'API sur `https://localhost`, redirige HTTP vers HTTPS et ajoute
-l'en-tête HSTS. Ouvrez `https://localhost/docs`. Les certificats et clés dans
-`certs/` ne doivent pas être partagés ni commités. Dans Compose, l'API n'est
-accessible qu'à travers Caddy et `COOKIE_SECURE` est activé par défaut.
-Consultez les journaux avec `docker compose logs -f app caddy db` ; arrêtez les
-services avec `docker compose down` (sans `-v` pour conserver les données).
+Utilisez deux identifiants de connexion distincts (`ADMIN_EMAIL`, `USER_EMAIL`)
+et deux mots de passe de compte différents d'au moins 12 caractères. Générez
+`JWT_SECRET`, `CSRF_SECRET` et `TOTP_ENCRYPTION_KEY` séparément avec ce bloc
+PowerShell, puis copiez chaque valeur dans le `.env` correspondant :
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Cette génération produit la clé de chiffrement TOTP de 32 octets encodée en
+Base64 attendue par l'application. Gardez `.env` privé : il est exclu de Git et
+n'est pas copié dans les images Docker.
+
+Une fois le `.env` rempli, une seule commande démarre la pile :
+
+```bash
+docker compose up --build
+```
+
+Compose construit l'API et le frontend, démarre PostgreSQL et MongoDB, attend
+leurs contrôles de santé, applique automatiquement les migrations et le seed
+admin/utilisateur, puis lance l'API et le frontend. Ouvrez
+[http://localhost:8080](http://localhost:8080). La documentation API est
+disponible sur [http://localhost:8080/docs](http://localhost:8080/docs).
+
+Seuls le frontend (`127.0.0.1:8080`) et PostgreSQL
+(`127.0.0.1:55432`) sont publiés sur l'hôte ; le port PostgreSQL peut être
+changé avec `POSTGRES_HOST_PORT`. L'API et MongoDB restent sur le réseau interne
+Compose. Les seuls bind mounts sont des fichiers/dossiers du dépôt montés en
+lecture seule ; les données persistantes utilisent des volumes Docker nommés.
+Aucun conteneur n'utilise le mode privilégié. Ce Compose fournit HTTP pour le
+développement local, pas une configuration de production publique.
+
+Pour arrêter les services sans effacer les données :
+
+```bash
+docker compose down
+```
+
+Pour consulter les logs : `docker compose logs -f`. N'ajoutez `-v` à `down` que
+si vous voulez aussi supprimer les données persistantes locales.
 
 ## Documentation et routes
 
-- Interface Swagger (Compose) : [https://localhost/docs](https://localhost/docs)
-- Spécification OpenAPI (Compose) : [https://localhost/openapi.json](https://localhost/openapi.json)
+- Frontend React (Compose) : [http://localhost:8080](http://localhost:8080)
+- Interface Swagger (Compose) : [http://localhost:8080/docs](http://localhost:8080/docs)
+- Spécification OpenAPI (Compose) : [http://localhost:8080/openapi.json](http://localhost:8080/openapi.json)
 - Lancement direct sur l'hôte : `http://localhost:8000/docs` et `http://localhost:8000/openapi.json`
 - Spécification source : [`docs/openapi.yaml`](docs/openapi.yaml)
 
@@ -255,7 +298,7 @@ await fetch('http://localhost:8000/auth/login', {
 - [x] **Comptes** : inscription, connexion et déconnexion par routes API (`src/routes/auth.routes.js`).
 - [~] **Deux rôles** : les rôles `user` et `admin` sont vérifiés côté serveur. Les opérations d'administration sont réservées sous `/users/admin` (`src/routes/users.routes.js`), mais il n'y a pas de page Web d'administration dédiée.
 - [x] **Ressource propre avec CRUD** : le panier d'un utilisateur peut être lu, alimenté, modifié et supprimé. Les lignes sont recherchées dans les commandes en attente de l'utilisateur authentifié (`src/routes/panier.routes.js`, `src/controllers/panier.controller.js`).
-- [~] **Texte partagé** : les utilisateurs peuvent publier des commentaires sur les produits et les autres peuvent les lire (`src/routes/comments.routes.js`). Les routes nécessitent une base MongoDB, mais `src/mongo.js` n'est pas appelé automatiquement au démarrage : la connexion doit être activée/configurée pour que cette fonctionnalité soit opérationnelle.
+- [x] **Texte partagé** : les utilisateurs peuvent publier des commentaires sur les produits et les autres peuvent les lire (`src/routes/comments.routes.js`). La connexion MongoDB est attendue au démarrage ; Compose démarre aussi le service MongoDB.
 - [x] **Recherche** : `/produits/recherche?q=...` interroge PostgreSQL via Prisma et recherche dans le nom et la description (`src/controllers/produits.controller.js`).
 - [x] **Upload** : l'ajout d'un produit accepte une image JPEG, PNG ou WebP, limitée à 5 Mo. Le serveur vérifie le contenu du fichier et le stocke dans le dossier d'uploads (`src/middleware/product-image-upload.js`, `src/services/product-images.js`).
 - [x] **API JSON** : plusieurs routes renvoient du JSON, notamment `/openapi.json`, `/produits/catalogue`, `/users/me` et `/panier` (`src/app.js`, `src/routes/`).
@@ -285,4 +328,3 @@ L'IA a été utilisée comme aide au développement, notamment pour :
 - le fix des erreurs mises en avant par la pipeline et les tests sur Zap
 
 Les résultats générés sont intégrés au projet et ont été vérifiés et adaptés à son code et à ses besoins.
-

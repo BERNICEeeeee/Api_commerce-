@@ -4,11 +4,11 @@ FROM node:22-alpine
 # Définir le répertoire de travail dans le conteneur
 WORKDIR /app
 
-# Copier les fichiers de dépendances
-COPY package*.json ./
+# Copier les manifestes verrouillés pour une installation reproductible.
+COPY package.json package-lock.json ./
 
-# Installer les dépendances du projet
-RUN npm install
+# Prisma CLI est nécessaire au job de migration Compose.
+RUN npm ci
 
 # Copier le reste du code source de l'application
 COPY . .

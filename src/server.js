@@ -1,23 +1,24 @@
 require('dotenv').config();
 const app = require('./app');
 const { port, nodeEnv, debugEnabled } = require('./config/env');
+const connectMongo = require('./mongo');
 
-const server = app.listen(port, () => {
-  console.log(
-    `E-Commerce API on http://localhost:${port} (env=${nodeEnv}, debug=${debugEnabled})`
-  );
-});
+async function start() {
+  await connectMongo();
 
-server.on('error', (err) => {
-  console.error('[SERVER_ERROR] Impossible de démarrer le serveur:', err.message);
-  process.exit(1);
-});
+  const server = app.listen(port, () => {
+    console.log(
+      `E-Commerce API on http://localhost:${port} (env=${nodeEnv}, debug=${debugEnabled})`
+    );
+  });
 
-process.on('unhandledRejection', (reason) => {
-  console.error('[UNHANDLED_REJECTION]', reason);
-});
+  server.on('error', (err) => {
+    console.error('[SERVER_ERROR] Impossible de démarrer le serveur:', err.message);
+    process.exit(1);
+  });
+}
 
-process.on('uncaughtException', (err) => {
-  console.error('[UNCAUGHT_EXCEPTION]', err);
+start().catch((err) => {
+  console.error('[STARTUP_ERROR] Impossible de démarrer l’API:', err);
   process.exit(1);
 });

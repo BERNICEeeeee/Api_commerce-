@@ -1,4 +1,7 @@
 /node_modules
+/client/node_modules/
+/client/dist/
 .env
 /certs/
 /src/generated/prisma
+!.env.docker.example

@@ -1,45 +1,4 @@
-version: '3.8'
-
 services:
-  app:
-    build: .
-    expose:
-      - "3000"
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      PORT: 3000
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      UPLOAD_DIR: /var/lib/api-uploads
-      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
-    depends_on:
-      - db
-    restart: always
-    volumes:
-      - product_uploads:/var/lib/api-uploads
-
-  caddy:
-    image: caddy:2-alpine
-    ports:
-      - "80:80"
-      - "443:443"
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./certs:/etc/caddy/certs:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - app
-    restart: always
-
   db:
     image: postgres:15-alpine
     read_only: true
@@ -61,9 +20,112 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mon_projet_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data/configdb
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: dockerfile
+    command: ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
+      DATABASE_MIGRATION_URL: postgresql://${MIGRATION_DB_USER:-api_migrator}:${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
+      ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      USER_NAME: ${USER_NAME:?Set USER_NAME in .env}
+      USER_EMAIL: ${USER_EMAIL:?Set USER_EMAIL in .env}
+      USER_PASSWORD: ${USER_PASSWORD:?Set USER_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: dockerfile
+    expose:
+      - "3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      APP_ORIGIN: http://localhost:${WEB_HOST_PORT:-8080}
+      UPLOAD_DIR: /var/lib/api-uploads
+      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
+      MONGODB_URI: mongodb://mongo:27017/api_commerce
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET in .env}
+      JWT_ISSUER: ${JWT_ISSUER:-e-commerce}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-e-commerce-api}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?Set TOTP_ENCRYPTION_KEY in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mongo:
+        condition: service_healthy
+    volumes:
+      - product_uploads:/var/lib/api-uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/openapi.json').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - ./client/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
 
 volumes:
   pgdata:
+  mongodata:
   product_uploads:
-  caddy_data:
-  caddy_config:

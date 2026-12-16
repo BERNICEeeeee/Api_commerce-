@@ -9,7 +9,9 @@
     "dev": "node --watch src/server.js",
     "test": "jest --runInBand",
     "db:seed": "prisma db seed",
-    "db:setup": "prisma migrate deploy && prisma db seed"
+    "db:setup": "prisma migrate deploy && prisma db seed",
+    "frontend:dev": "npm --prefix client run dev",
+    "frontend:build": "npm --prefix client run build"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
