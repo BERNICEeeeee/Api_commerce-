@@ -9,12 +9,12 @@ services:
       - no-new-privileges:true
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-postgres_admin_local}
       POSTGRES_DB: mon_projet_db
       APP_DB_USER: ${APP_DB_USER:-api_app}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-api_app_local_pass}
       MIGRATION_DB_USER: ${MIGRATION_DB_USER:-api_migrator}
-      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD in .env}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:-api_migrator_local_pass}
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
     volumes:
@@ -55,14 +55,14 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
-      DATABASE_MIGRATION_URL: postgresql://${MIGRATION_DB_USER:-api_migrator}:${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
-      ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      USER_NAME: ${USER_NAME:?Set USER_NAME in .env}
-      USER_EMAIL: ${USER_EMAIL:?Set USER_EMAIL in .env}
-      USER_PASSWORD: ${USER_PASSWORD:?Set USER_PASSWORD in .env}
+      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:-api_app_local_pass}@db:5432/mon_projet_db?schema=public
+      DATABASE_MIGRATION_URL: postgresql://${MIGRATION_DB_USER:-api_migrator}:${MIGRATION_DB_PASSWORD:-api_migrator_local_pass}@db:5432/mon_projet_db?schema=public
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-AdminPass123!}
+      USER_NAME: ${USER_NAME:-User}
+      USER_EMAIL: ${USER_EMAIL:-user@example.com}
+      USER_PASSWORD: ${USER_PASSWORD:-UserPass123!}
     depends_on:
       db:
         condition: service_healthy
@@ -84,13 +84,13 @@ services:
       PORT: 3000
       APP_ORIGIN: http://localhost:${WEB_HOST_PORT:-8080}
       UPLOAD_DIR: /var/lib/api-uploads
-      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@db:5432/mon_projet_db?schema=public
+      DATABASE_URL: postgresql://${APP_DB_USER:-api_app}:${APP_DB_PASSWORD:-api_app_local_pass}@db:5432/mon_projet_db?schema=public
       MONGODB_URI: mongodb://mongo:27017/api_commerce
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET in .env}
+      JWT_SECRET: ${JWT_SECRET:-dev_jwt_secret_key_change_in_production_123456}
+      CSRF_SECRET: ${CSRF_SECRET:-dev_csrf_secret_key_change_in_production_123456}
       JWT_ISSUER: ${JWT_ISSUER:-e-commerce}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-e-commerce-api}
-      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?Set TOTP_ENCRYPTION_KEY in .env}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
     depends_on:
       migrate:
         condition: service_completed_successfully
