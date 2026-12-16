@@ -14,6 +14,7 @@ const commentsRoutes = require('./routes/comments.routes.js');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler.js');
 const { csrfProtection } = require('./middleware/csrf.js');
 
+// nosemgrep: javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage -- CSRF is enforced by the custom middleware applied immediately below.
 const app = express();
 app.set('json escape', true);
 

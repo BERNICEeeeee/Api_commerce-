@@ -175,8 +175,13 @@ describe('registration, login, and logout', () => {
       expect(body.referenceId).toEqual(expect.any(String));
       expect(JSON.stringify(body)).not.toContain('private database details');
       expect(errorLog).toHaveBeenCalledWith(
-        expect.stringContaining('POST /auth/register -> 500'),
-        expect.objectContaining({ message: 'private database details' })
+        'Request failed',
+        expect.objectContaining({
+          method: 'POST',
+          path: '/auth/register',
+          status: 500,
+          error: expect.objectContaining({ message: 'private database details' })
+        })
       );
     } finally {
       errorLog.mockRestore();

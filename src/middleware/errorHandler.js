@@ -61,11 +61,17 @@ function errorHandler(err, req, res, _next) {
   const { status, clientMessage } = resolveErrorDetails(err);
 
   // Détail complet enregistré uniquement côté serveur (journaux)
-  console.error(`[ERROR] [${referenceId}] ${req.method} ${req.originalUrl} -> ${status}`, {
-    name: err.name,
-    code: err.code,
-    message: err.message,
-    stack: err.stack,
+  console.error('Request failed', {
+    referenceId,
+    method: req.method,
+    path: req.path,
+    status,
+    error: {
+      name: err.name,
+      code: err.code,
+      message: err.message,
+      stack: err.stack,
+    },
   });
 
   // Réponse neutre côté utilisateur

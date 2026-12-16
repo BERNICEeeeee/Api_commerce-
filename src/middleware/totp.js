@@ -76,7 +76,8 @@ const decryptTotpSecret = (encryptedSecret) => {
   const decipher = crypto.createDecipheriv(
     'aes-256-gcm',
     getEncryptionKey(),
-    Buffer.from(ivValue, 'base64url')
+    Buffer.from(ivValue, 'base64url'),
+    { authTagLength: 16 }
   );
   decipher.setAuthTag(Buffer.from(tagValue, 'base64url'));
   return Buffer.concat([

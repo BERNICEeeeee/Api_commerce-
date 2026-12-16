@@ -47,7 +47,7 @@ function decryptValue(payload) {
   const authTag = Buffer.from(tagB64, 'base64');
   const encrypted = Buffer.from(dataB64, 'base64');
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, nonce);
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, nonce, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
 
   const decrypted = Buffer.concat([
