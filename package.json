@@ -18,7 +18,7 @@
     "express-rate-limit": "^8.7.5",
     "isomorphic-dompurify": "^3.19.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.12.0",
+    "mongoose": "^9.13.6",
     "multer": "^2.5.0",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",
@@ -27,8 +27,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "jest": "^30.4.2",
-    "prisma": "^6.12.0"
+    "jest": "^30.5.2",
+    "prisma": "^7.10.1"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "glob": "15.0.5",
+    "minimatch": "11.0.13"
   },
   "engines": {
     "node": ">=22.13.0"
