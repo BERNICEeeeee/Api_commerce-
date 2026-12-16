@@ -1,0 +1,16 @@
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+ securite:
+  runs-on: ubuntu-latest
+  name: Analyse de sécurité
+  steps:
+    - uses: actions/checkout@v4 # fetch-depth: 0 pour gitleaks
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+    - run: npm ci && npm audit --audit-level=high
+    - run: semgrep scan --config auto --error
+    - uses: gitleaks/gitleaks-action@v2

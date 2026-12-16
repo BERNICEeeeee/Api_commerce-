@@ -1,0 +1,23 @@
+[
+ {
+  "RuleID": "curl-auth-header",
+  "Description": "Discovered a potential authorization token provided in a curl command header, which could compromise the curl accessed resource.",
+  "StartLine": 125,
+  "EndLine": 126,
+  "StartColumn": 2,
+  "EndColumn": 41,
+  "Match": "curl -X POST http://localhost:8000/produits/ajouter \\\n  -H \"Authorization: Bearer VOTRE_JETON\"",
+  "Secret": "VOTRE_JETON",
+  "File": "README.md",
+  "SymlinkFile": "",
+  "Commit": "271d17eda326a2988b8ad1dd06a1510d994899f8",
+  "Link": "https://github.com/BERNICEeeeee/Api_commerce-/blob/271d17eda326a2988b8ad1dd06a1510d994899f8/README.md?plain=1#L125-L126",
+  "Entropy": 2.9139771,
+  "Author": "grace",
+  "Email": "gtomegah@et.esiea.fr",
+  "Date": "2026-11-23T10:35:37Z",
+  "Message": "unplod + recherche",
+  "Tags": [],
+  "Fingerprint": "271d17eda326a2988b8ad1dd06a1510d994899f8:README.md:curl-auth-header:125"
+ }
+]
