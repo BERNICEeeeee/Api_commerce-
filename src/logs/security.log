@@ -1,0 +1,5 @@
+{"timestamp":"2026-12-16T14:15:49.398Z","event":"LOGIN_FAILED","ip":"::1","method":"POST","path":"/auth/login","status":500}
+{"timestamp":"2026-12-16T14:15:49.475Z","event":"LOGIN_FAILED","ip":"::1","method":"POST","path":"/auth/login","status":500}
+{"timestamp":"2026-12-16T14:15:49.679Z","event":"LOGIN_FAILED","ip":"::1","method":"POST","path":"/auth/login","status":500}
+{"timestamp":"2026-12-16T14:15:49.737Z","event":"LOGIN_FAILED","ip":"::1","method":"POST","path":"/auth/login","status":500}
+{"timestamp":"2026-12-16T14:15:49.792Z","event":"LOGIN_FAILED","ip":"::1","method":"POST","path":"/auth/login","status":500}

@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const { securityAuditMiddleware } = require('./middleware/securityLogger.js');
 const crypto = require('node:crypto');
 const express = require('express');
 const swaggerUi = require('swagger-ui-express');
@@ -97,7 +98,13 @@ app.use('/docs', swaggerUi.serve, (req, res, next) => {
   res.type('html').send(html);
 });
 app.get('/openapi.json', (req, res) => res.json(openapi));
+app.use(securityAuditMiddleware);
 
+app.use('/auth', authRoutes);
+app.use('/users', usersRoutes);
+app.use('/produits', produitsRoutes);
+app.use('/panier', panierRoutes);
+app.use('/comments', commentsRoutes);
 app.use('/auth', authRoutes);
 app.use('/users', usersRoutes);
 app.use('/produits', produitsRoutes);
