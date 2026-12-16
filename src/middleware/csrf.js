@@ -9,15 +9,48 @@ const isSecureCookie = () => (
   process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production'
 );
 
-const signTokenData = (issuedAt, nonce) => crypto
+const deriveIssuedAtMask = (nonce) => crypto
   .createHmac('sha256', secret())
-  .update(`${issuedAt}.${nonce}`)
+  .update(`csrf-issued-at:v1:${nonce}`)
+  .digest();
+
+const concealIssuedAt = (issuedAt, nonce) => {
+  const timestamp = Buffer.alloc(8);
+  timestamp.writeBigUInt64BE(BigInt(issuedAt));
+  const mask = deriveIssuedAtMask(nonce);
+  const concealed = Buffer.alloc(timestamp.length);
+
+  for (let index = 0; index < timestamp.length; index += 1) {
+    concealed[index] = timestamp[index] ^ mask[index];
+  }
+  return concealed.toString('base64url');
+};
+
+const revealIssuedAt = (concealedValue, nonce) => {
+  if (!/^[A-Za-z0-9_-]+$/u.test(concealedValue)) return null;
+
+  const concealed = Buffer.from(concealedValue, 'base64url');
+  if (concealed.length !== 8 || concealed.toString('base64url') !== concealedValue) return null;
+
+  const mask = deriveIssuedAtMask(nonce);
+  const timestamp = Buffer.alloc(concealed.length);
+  for (let index = 0; index < concealed.length; index += 1) {
+    timestamp[index] = concealed[index] ^ mask[index];
+  }
+  const issuedAt = Number(timestamp.readBigUInt64BE());
+  return Number.isSafeInteger(issuedAt) ? issuedAt : null;
+};
+
+const signTokenData = (issuedAtValue, nonce) => crypto
+  .createHmac('sha256', secret())
+  .update(`v1.${issuedAtValue}.${nonce}`)
   .digest('base64url');
 
 const createCsrfToken = () => {
   const issuedAt = Math.floor(Date.now() / 1000);
   const nonce = crypto.randomBytes(32).toString('base64url');
-  return `${issuedAt}.${nonce}.${signTokenData(issuedAt, nonce)}`;
+  const concealedIssuedAt = concealIssuedAt(issuedAt, nonce);
+  return `v1.${concealedIssuedAt}.${nonce}.${signTokenData(concealedIssuedAt, nonce)}`;
 };
 
 const readCookie = (cookieHeader = '', cookieName) => {
@@ -36,21 +69,25 @@ const readCookie = (cookieHeader = '', cookieName) => {
 
 const isValidCsrfToken = (token) => {
   if (typeof token !== 'string') return false;
-  const [issuedAtValue, nonce, signature, ...extra] = token.split('.');
-  if (!issuedAtValue || !nonce || !signature || extra.length > 0) return false;
+  const [version, issuedAtValue, nonce, signature, ...extra] = token.split('.');
+  if (version !== 'v1' || !issuedAtValue || !nonce || !signature || extra.length > 0) return false;
 
-  const issuedAt = Number(issuedAtValue);
+  const suppliedSignature = Buffer.from(signature);
+  const expectedSignature = Buffer.from(signTokenData(issuedAtValue, nonce));
+  if (
+    suppliedSignature.length !== expectedSignature.length ||
+    !crypto.timingSafeEqual(suppliedSignature, expectedSignature)
+  ) return false;
+
+  const issuedAt = revealIssuedAt(issuedAtValue, nonce);
+  if (issuedAt === null) return false;
   const now = Math.floor(Date.now() / 1000);
   if (
-    !Number.isSafeInteger(issuedAt) ||
     now - issuedAt > CSRF_TOKEN_TTL_MS / 1000 ||
     issuedAt > now + 30
   ) return false;
 
-  const suppliedSignature = Buffer.from(signature);
-  const expectedSignature = Buffer.from(signTokenData(issuedAtValue, nonce));
-  return suppliedSignature.length === expectedSignature.length &&
-    crypto.timingSafeEqual(suppliedSignature, expectedSignature);
+  return true;
 };
 
 const originMatches = (req) => {

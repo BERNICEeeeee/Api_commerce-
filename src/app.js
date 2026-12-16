@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const crypto = require('node:crypto');
 const express = require('express');
 const swaggerUi = require('swagger-ui-express');
 const YAML = require('yaml');
@@ -16,18 +17,22 @@ const { csrfProtection } = require('./middleware/csrf.js');
 
 // nosemgrep: javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage -- CSRF is enforced by the custom middleware applied immediately below.
 const app = express();
+app.disable('x-powered-by');
 app.set('json escape', true);
 
 const API_CONTENT_SECURITY_POLICY =
   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
-const DOCS_CONTENT_SECURITY_POLICY =
-  "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'";
+const SWAGGER_INLINE_STYLE_HASH = "'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w='";
 
 app.use((req, res, next) => {
   const isSwaggerPage = req.path === '/docs' || req.path.startsWith('/docs/');
+  const cspNonce = crypto.randomBytes(16).toString('base64');
+  res.locals.cspNonce = cspNonce;
   res.setHeader(
     'Content-Security-Policy',
-    isSwaggerPage ? DOCS_CONTENT_SECURITY_POLICY : API_CONTENT_SECURITY_POLICY
+    isSwaggerPage
+      ? `default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'nonce-${cspNonce}' ${SWAGGER_INLINE_STYLE_HASH}; style-src-attr 'none'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'`
+      : API_CONTENT_SECURITY_POLICY
   );
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -76,11 +81,21 @@ const swaggerRequestInterceptor = async (request) => {
 
 app.get('/', (req, res) => res.redirect('/docs'));
 app.get('/docs/csrf-test', (_req, res) => res.redirect('/docs/?csrf=manual'));
-app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
+const swaggerHtml = swaggerUi.generateHTML(openapi, {
+  customCss: '.swagger-ui-sprite { position: absolute; width: 0; height: 0; }',
   swaggerOptions: {
     requestInterceptor: swaggerRequestInterceptor
   }
-}));
+});
+
+app.use('/docs', swaggerUi.serve, (req, res, next) => {
+  if (req.path !== '/') return next();
+
+  const html = swaggerHtml
+    .replace(/<style>/gu, `<style nonce="${res.locals.cspNonce}">`)
+    .replace('style="position:absolute;width:0;height:0"', 'class="swagger-ui-sprite"');
+  res.type('html').send(html);
+});
 app.get('/openapi.json', (req, res) => res.json(openapi));
 
 app.use('/auth', authRoutes);

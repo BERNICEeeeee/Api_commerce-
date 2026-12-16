@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.js",
+    "predev": "prisma generate",
     "dev": "node --watch src/server.js",
     "test": "jest --runInBand"
   },

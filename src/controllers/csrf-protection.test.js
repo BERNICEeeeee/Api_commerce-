@@ -136,6 +136,8 @@ describe('CSRF protection and safe GET requests', () => {
     expect(csrfCookie).toContain('SameSite=Lax');
     expect(csrfCookie).not.toContain('HttpOnly');
     expect(csrfToken).toBeTruthy();
+    expect(csrfToken).toMatch(/^v1\.[A-Za-z0-9_-]{11}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u);
+    expect(csrfToken).not.toMatch(/(?:^|\.)\d{10}(?:\.|$)/u);
 
     const response = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
