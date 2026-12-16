@@ -24,6 +24,9 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ erreur: 'Token invalide' });
     }
   } catch (error) {
+    console.warn('[AUTH_TOKEN_VERIFICATION_FAILED]', {
+      errorName: error instanceof Error ? error.name : 'UnknownError'
+    });
     return res.status(401).json({ erreur: 'Token invalide' });
   }
 
@@ -48,7 +51,8 @@ async function authenticate(req, res, next) {
     req.user = { ...decoded, role: user.role };
     return next();
   } catch (error) {
-    return next(error);
+    console.error('[AUTHORIZATION_CHECK_FAILED]', error);
+    return res.status(503).json({ erreur: 'Vérification d’accès indisponible.' });
   }
 }
 

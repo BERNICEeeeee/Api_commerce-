@@ -16,7 +16,7 @@ const getCommentsByProduct = () => async (req, res) => {
   }
 };
 
-const addComment = () => async (req, res) => {
+const addComment = () => async (req, res, next) => {
   try {
     if (Object.keys(req.body).some((field) => !['content', 'rating'].includes(field))) {
       return res.status(400).json({ erreur: 'Champ de commentaire non autorisé.' });
@@ -71,7 +71,7 @@ const addComment = () => async (req, res) => {
 
     return res.status(201).json({ message: 'Commentaire ajouté.', comment });
   } catch (error) {
-    return res.status(500).json({ erreur: 'Erreur lors de l’ajout du commentaire.', detail: error.message });
+    return next(error);
   }
 };
 

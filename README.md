@@ -332,6 +332,37 @@ Access denied` ; sans session, il reçoit `401`. Le test
 Ce dépôt ne contient pas d'interface web : l'autorisation est appliquée aux
 routes API côté serveur, pas seulement à un élément d'interface masqué.
 
+### Exceptions pendant le contrôle d'accès
+
+Avant d'atteindre une route protégée, `src/midleware/auth.js` vérifie la
+révocation de la session en base puis relit le rôle courant de l'utilisateur.
+Si l'une de ces vérifications échoue, le middleware journalise l'exception et
+renvoie `503 Vérification d’accès indisponible.` sans appeler `next()` : le
+contrôleur protégé n'est donc jamais exécuté. Le message technique reste dans
+les logs et n'est pas renvoyé au client. Une exception de vérification du jeton
+est également journalisée sans enregistrer le jeton et renvoie `401`. Le contrôle
+du rôle et du bannissement lors de l'ajout d'un commentaire transmet maintenant
+ses erreurs au gestionnaire central, qui les journalise et renvoie un message
+générique ; le commentaire n'est pas créé.
+
+La preuve automatisée est dans `src/midleware/auth-fail-closed.test.js` : avec
+un cookie invalide, elle vérifie le refus `401` ; avec un cookie valide, elle
+simule l'échec de chacune des deux requêtes d'autorisation et vérifie le refus
+`503`, la journalisation et l'absence d'accès au panier. Elle simule aussi une
+panne de la vérification d'utilisateur lors de l'ajout d'un commentaire et
+vérifie la réponse générique ainsi que l'absence de création du commentaire.
+Exécution :
+
+```bash
+npm test -- --runTestsByPath src/midleware/auth-fail-closed.test.js
+```
+
+Le comportement précédent transmettait déjà l'erreur au gestionnaire Express
+central, qui refusait la requête ; il ne s'agissait donc pas d'un accès
+effectivement accordé. Le changement rend toutefois le refus explicite au point
+de contrôle d'accès, avec un statut `503` et une preuve de non-exécution de la
+route en cas de panne ou d'exception.
+
 La migration `20261123220000_two_user_roles` convertit les anciens rôles
 `client` et `vendeur` en `user`, conserve `admin` et interdit les autres valeurs.
 Appliquez-la avec `npx prisma migrate deploy`.
