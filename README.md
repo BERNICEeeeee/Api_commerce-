@@ -26,7 +26,20 @@ JWT_ISSUER="e-commerce"
 JWT_AUDIENCE="e-commerce-api"
 TOTP_ENCRYPTION_KEY="cle-aleatoire-de-32-octets-en-base64"
 MONGODB_URI="mongodb://localhost:27017/api_commerce"
+ADMIN_NAME="admin"
+ADMIN_EMAIL="admin123456"
+ADMIN_PASSWORD="remplacer-par-un-secret-de-12-caracteres-minimum"
+USER_NAME="user"
+USER_EMAIL="user123"
+USER_PASSWORD="choisir-un-autre-secret-de-12-caracteres-minimum"
 ```
+
+`ADMIN_EMAIL` et `USER_EMAIL` sont les identifiants saisis à la connexion ; la
+colonne s'appelle `email`, mais l'API ne demande pas que ces valeurs contiennent
+`@`. Les deux identifiants doivent être différents. Choisissez deux mots de
+passe distincts d'au moins 12 caractères et au maximum 72 octets. Les valeurs
+ci-dessus sont des exemples à remplacer par des secrets privés : le seed ne
+révèle jamais les mots de passe et `.env` ne doit pas être ajouté au dépôt.
 
 Dans ce fichier, faites pointer `DATABASE_URL` vers `api_app` et ajoutez les
 variables des rôles et de migration suivantes :
@@ -63,11 +76,27 @@ docker compose exec db psql -U postgres -d mon_projet_db -c "SELECT rolname, rol
 
 Les quatre colonnes de privilèges doivent être à `false`.
 
-Après le démarrage de PostgreSQL, appliquez les migrations :
+Après le démarrage de PostgreSQL, appliquez les migrations et créez le compte
+administrateur et l'utilisateur normal configurés ci-dessus :
 
 ```bash
-npx prisma migrate deploy
+npm run db:setup
 ```
+
+Cette commande applique les migrations, puis exécute le seed Prisma. Le seed est
+idempotent : il crée les comptes `admin123456` (rôle `admin`) et `user123`
+(rôle `user`). À chaque exécution, les mots de passe configurés sont hachés et
+mis à jour dans la base ; le mot de passe en clair n'est jamais stocké. Après
+une base entièrement recréée, relancez `npm run db:setup` pour restaurer le
+schéma et les deux comptes. Une migration seule ne crée pas ces comptes :
+Prisma 7 exécute le seed séparément.
+
+Pour réinitialiser seulement leurs mots de passe et rôles depuis les valeurs
+privées du `.env`, exécutez `npm run db:seed`. Pour vous connecter, utilisez
+`admin123456` ou `user123` comme identifiant et le mot de passe correspondant
+que vous avez choisi dans `.env`. Il n'est pas possible de récupérer un mot de
+passe depuis son hash ; si vous l'oubliez, changez sa valeur dans `.env` puis
+relancez le seed.
 
 Pour lancer l'API directement sur l'hôte, générez aussi Prisma Client :
 
@@ -100,6 +129,8 @@ de l'image Docker.
 | `JWT_AUDIENCE` | Audience des jetons JWT | `e-commerce-api` |
 | `TOTP_ENCRYPTION_KEY` | Clé Base64 ou hexadécimale de 32 octets pour chiffrer les secrets TOTP en base | Aucune (requise pour activer le MFA) |
 | `MONGODB_URI` | URL de connexion MongoDB pour les commentaires | Aucune |
+| `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Nom, identifiant et mot de passe du compte administrateur initial | Aucune |
+| `USER_NAME` / `USER_EMAIL` / `USER_PASSWORD` | Nom, identifiant et mot de passe du compte utilisateur initial | Aucune |
 
 En dehors du développement, configurez impérativement une valeur `JWT_SECRET` robuste et gardez le fichier `.env` hors du contrôle de version.
 
@@ -254,5 +285,4 @@ L'IA a été utilisée comme aide au développement, notamment pour :
 - le fix des erreurs mises en avant par la pipeline et les tests sur Zap
 
 Les résultats générés sont intégrés au projet et ont été vérifiés et adaptés à son code et à ses besoins.
-
 
