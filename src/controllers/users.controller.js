@@ -1,9 +1,10 @@
 const bcrypt = require('bcryptjs');
 const db = require('../db.js');
-const { clearSessionCookie } = require('../middleware/session-cookie.js');
+const { clearSessionCookie, setSessionCookie } = require('../middleware/session-cookie.js');
 const { clearCsrfCookie } = require('../middleware/csrf.js');
 const { verifyTotpOrRecoveryCode } = require('./totp.controller.js');
 const { deleteUserProductImages, eraseUserComments } = require('../services/account-erasure.js');
+const { createSessionToken } = require('../middleware/session-token.js');
 
 const MIN_PASSWORD_LENGTH = 12;
 const isValidPasswordLength = (password) => (
@@ -14,7 +15,7 @@ const isValidPasswordLength = (password) => (
 
 const sanitizeUser = (user) => {
   if (!user) return null;
-  const { password, totpSecret, ...safeUser } = user;
+  const { password, totpSecret, passwordChangedAt, ...safeUser } = user;
   return safeUser;
 };
 
@@ -36,14 +37,14 @@ const getProfile = () => async (req, res) => {
   }
 };
 
-const updateProfile = () => async (req, res) => {
+const updateProfile = () => async (req, res, next) => {
   try {
-    const allowedFields = ['name', 'email', 'password'];
+    const allowedFields = ['name', 'email', 'password', 'currentPassword', 'totpCode', 'recoveryCode'];
     if (Object.keys(req.body).some((field) => !allowedFields.includes(field))) {
       return res.status(400).json({ erreur: 'Champ de profil non autorisé.' });
     }
 
-    const { name, email, password } = req.body;
+    const { name, email, password, currentPassword, totpCode, recoveryCode } = req.body;
     const userId = req.user?.id;
 
     if (!userId) {
@@ -56,10 +57,61 @@ const updateProfile = () => async (req, res) => {
       });
     }
 
+    if (email !== undefined && (
+      typeof email !== 'string' ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)
+    )) {
+      return res.status(400).json({ erreur: 'Adresse e-mail invalide.' });
+    }
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 120)) {
+      return res.status(400).json({ erreur: 'Nom invalide.' });
+    }
+
+    const changesCredentials = email !== undefined || password !== undefined;
+    let currentUser;
+    if (changesCredentials) {
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        return res.status(401).json({ erreur: 'Mot de passe actuel requis.' });
+      }
+
+      currentUser = await db.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          password: true,
+          totpEnabled: true,
+          totpSecret: true
+        }
+      });
+      if (!currentUser || !(await bcrypt.compare(currentPassword, currentUser.password))) {
+        return res.status(401).json({ erreur: 'Mot de passe actuel incorrect.' });
+      }
+
+      if (currentUser.totpEnabled) {
+        const validFactor = await verifyTotpOrRecoveryCode(currentUser, { totpCode, recoveryCode });
+        if (!validFactor) {
+          return res.status(401).json({ erreur: 'Code de vérification invalide.' });
+        }
+      } else if (totpCode !== undefined || recoveryCode !== undefined) {
+        return res.status(400).json({ erreur: 'Facteur de vérification inattendu.' });
+      }
+    } else if (
+      currentPassword !== undefined ||
+      totpCode !== undefined ||
+      recoveryCode !== undefined
+    ) {
+      return res.status(400).json({ erreur: 'Aucune modification de profil fournie.' });
+    }
+
     const data = {};
-    if (name) data.name = name;
-    if (email) data.email = email;
-    if (password) data.password = await bcrypt.hash(password, 10);
+    if (name !== undefined) data.name = name.trim();
+    if (email !== undefined) data.email = email;
+    if (password !== undefined) data.password = await bcrypt.hash(password, 10);
+    if (changesCredentials) data.passwordChangedAt = new Date();
 
     if (Object.keys(data).length === 0) {
       return res.status(400).json({ erreur: 'Aucune modification fournie.' });
@@ -70,9 +122,14 @@ const updateProfile = () => async (req, res) => {
       data
     });
 
+    if (changesCredentials) {
+      const sessionToken = createSessionToken(updatedUser);
+      setSessionCookie(res, sessionToken);
+    }
+
     return res.status(200).json({ message: 'Profil mis à jour.', user: sanitizeUser(updatedUser) });
   } catch (error) {
-    return res.status(500).json({ erreur: 'Erreur lors de la mise à jour du profil.', detail: error.message });
+    return next(error);
   }
 };
 

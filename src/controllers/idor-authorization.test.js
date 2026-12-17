@@ -14,6 +14,9 @@ jest.mock('../db.js', () => ({
   order: {
     findFirst: jest.fn(),
     create: jest.fn()
+  },
+  product: {
+    findUnique: jest.fn()
   }
 }));
 
@@ -70,6 +73,7 @@ describe('resource ownership and mass assignment', () => {
       where.id ? { id: where.id, role: 'user' } : null
     ));
     db.revokedToken.findUnique.mockResolvedValue(null);
+    db.product.findUnique.mockResolvedValue({ id: 42, price: 12.5, stock: 10 });
     db.orderItem.findFirst.mockImplementation(async ({ where }) => (
       where.order?.userId === cartItem.ownerId ? cartItem : null
     ));
@@ -122,7 +126,7 @@ describe('resource ownership and mass assignment', () => {
     expect(ownerUpdate.status).toBe(200);
     expect(db.orderItem.update).toHaveBeenCalledWith({
       where: { id: cartItem.id },
-      data: { quantity: 2 }
+      data: { quantity: 2, price: 12.5 }
     });
 
     const ownerDelete = await fetch(`${baseUrl}/panier/delete/${cartItem.id}`, {

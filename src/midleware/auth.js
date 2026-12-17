@@ -41,11 +41,18 @@ async function authenticate(req, res, next) {
 
     const user = await db.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, role: true }
+      select: { id: true, role: true, passwordChangedAt: true }
     });
 
     if (!user) {
       return res.status(401).json({ erreur: 'Utilisateur introuvable.' });
+    }
+    if (
+      user.passwordChangedAt &&
+      (!Number.isSafeInteger(decoded.iat) ||
+        decoded.iat * 1000 < new Date(user.passwordChangedAt).getTime())
+    ) {
+      return res.status(401).json({ erreur: 'Session révoquée après un changement des identifiants.' });
     }
 
     req.user = { ...decoded, role: user.role };

@@ -1,4 +1,5 @@
 const db = require('../db.js');
+const { z } = require('zod');
 const fs = require('node:fs/promises');
 const {
   deleteProductImage,
@@ -6,6 +7,28 @@ const {
   getProductImagePath,
   storeProductImage
 } = require('../services/product-images.js');
+
+const externalImageUrlSchema = z.string()
+  .max(2048)
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  });
+
+const productInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(2000).nullable().optional(),
+  price: z.coerce.number().finite().positive().max(100000),
+  stock: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    z.coerce.number().int().min(0).max(1000000).default(0)
+  ),
+  imageUrl: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    externalImageUrlSchema.nullable().optional()
+  )
+}).strict();
 
 const getProductImage = () => async (req, res) => {
   const filePath = getProductImagePath(req.params.fileName);
@@ -111,12 +134,12 @@ const getOneProduit = () => async (req, res) => {
 const ajouterProduit = () => async (req, res) => {
   let savedImage;
   try {
-    const allowedFields = ['name', 'description', 'price', 'stock', 'imageUrl'];
-    if (Object.keys(req.body).some((field) => !allowedFields.includes(field))) {
-      return res.status(400).json({ erreur: 'Champ de produit non autorisé.' });
+    const parsedProduct = productInputSchema.safeParse(req.body);
+    if (!parsedProduct.success) {
+      return res.status(400).json({ erreur: 'Produit invalide.' });
     }
 
-    const { name, description, price, stock, imageUrl } = req.body;
+    const { name, description, price, stock, imageUrl } = parsedProduct.data;
     const vendeurId = req.user?.id;
 
     if (!vendeurId) {
@@ -129,10 +152,6 @@ const ajouterProduit = () => async (req, res) => {
     }
     if (vendeur.banned) {
       return res.status(403).json({ erreur: 'Un vendeur banni ne peut pas publier de nouvelles offres.' });
-    }
-
-    if (!name || !price) {
-      return res.status(400).json({ erreur: 'name et price sont requis.' });
     }
 
     if (req.file && imageUrl) {
@@ -151,8 +170,8 @@ const ajouterProduit = () => async (req, res) => {
       data: {
         name,
         description: description || null,
-        price: Number(price),
-        stock: Number(stock || 0),
+        price,
+        stock,
         imageUrl: savedImage?.url || imageUrl || null,
         vendeurId: Number(vendeurId)
       }

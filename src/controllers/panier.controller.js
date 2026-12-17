@@ -1,32 +1,5 @@
 const db = require('../db.js');
 
-const getOrCreatePendingOrder = async (userId) => {
-  let order = await db.order.findFirst({
-    where: {
-      userId,
-      status: 'pending'
-    },
-    include: {
-      items: true
-    }
-  });
-
-  if (!order) {
-    order = await db.order.create({
-      data: {
-        userId,
-        total: 0,
-        status: 'pending'
-      },
-      include: {
-        items: true
-      }
-    });
-  }
-
-  return order;
-};
-
 const getPendingOrder = async (userId) => db.order.findFirst({
   where: {
     userId,
@@ -78,9 +51,20 @@ const addToPanier = () => async (req, res) => {
       return res.status(404).json({ erreur: 'Produit introuvable.' });
     }
 
-    const order = await getOrCreatePendingOrder(userId);
+    if (!Number.isFinite(product.price) || product.price <= 0) {
+      return res.status(409).json({ erreur: 'Produit indisponible : prix invalide.' });
+    }
+    if (!Number.isInteger(product.stock) || product.stock < 0) {
+      return res.status(409).json({ erreur: 'Produit indisponible : stock invalide.' });
+    }
 
-    const existingItem = order.items.find((item) => item.productId === product.id);
+    const order = await getPendingOrder(userId);
+
+    const existingItem = order?.items.find((item) => item.productId === product.id);
+    const requestedQuantity = (existingItem?.quantity || 0) + quantity;
+    if (requestedQuantity > product.stock) {
+      return res.status(409).json({ erreur: 'Stock insuffisant.' });
+    }
 
     if (existingItem) {
       const updatedItem = await db.orderItem.update({
@@ -94,9 +78,14 @@ const addToPanier = () => async (req, res) => {
       return res.status(200).json({ message: 'Produit mis à jour dans le panier.', item: updatedItem });
     }
 
+    const pendingOrder = order || await db.order.create({
+      data: { userId, total: 0, status: 'pending' },
+      include: { items: true }
+    });
+
     const item = await db.orderItem.create({
       data: {
-        orderId: order.id,
+        orderId: pendingOrder.id,
         productId: product.id,
         quantity,
         price: product.price
@@ -138,9 +127,17 @@ const updatePanier = () => async (req, res) => {
       return res.status(404).json({ erreur: 'Ligne de panier introuvable.' });
     }
 
+    const product = await db.product.findUnique({ where: { id: item.productId } });
+    if (!product || !Number.isFinite(product.price) || product.price <= 0) {
+      return res.status(409).json({ erreur: 'Produit indisponible.' });
+    }
+    if (!Number.isInteger(product.stock) || product.stock < 0 || quantity > product.stock) {
+      return res.status(409).json({ erreur: 'Stock insuffisant.' });
+    }
+
     const updatedItem = await db.orderItem.update({
       where: { id: item.id },
-      data: { quantity }
+      data: { quantity, price: product.price }
     });
 
     return res.status(200).json({ message: 'Panier mis à jour.', item: updatedItem });

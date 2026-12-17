@@ -1,18 +1,14 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
-const jwt = require('jsonwebtoken');
 const db = require('../db.js');
 const {
   clearSessionCookie,
-  setSessionCookie,
-  SESSION_TTL_SECONDS
+  setSessionCookie
 } = require('../middleware/session-cookie.js');
 const { clearCsrfCookie } = require('../middleware/csrf.js');
 const { verifyTotpOrRecoveryCode } = require('./totp.controller.js');
+const { createSessionToken } = require('../middleware/session-token.js');
 
-const secret = () => process.env.JWT_SECRET || 'dev-secret';
-const issuer = () => process.env.JWT_ISSUER || 'e-commerce';
-const audience = () => process.env.JWT_AUDIENCE || 'e-commerce-api';
 const MIN_PASSWORD_LENGTH = 12;
 const dummyPasswordHash = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 10);
 
@@ -24,7 +20,7 @@ const isValidPasswordLength = (password) => (
 
 const sanitizeUser = (user) => {
   if (!user) return null;
-  const { password, totpSecret, ...safeUser } = user;
+  const { password, totpSecret, passwordChangedAt, ...safeUser } = user;
   return safeUser;
 };
 
@@ -57,11 +53,7 @@ const register = () => async (req, res, next) => {
       }
     });
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      secret(),
-      { issuer: issuer(), audience: audience(), expiresIn: SESSION_TTL_SECONDS, jwtid: crypto.randomUUID() }
-    );
+    const token = createSessionToken(user);
 
     setSessionCookie(res, token);
     return res.status(201).json({
@@ -101,16 +93,9 @@ const login = () => async (req, res, next) => {
       usedRecoveryCode = Boolean(recoveryCode);
     }
 
-    const token = jwt.sign(
-      {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        ...(usedRecoveryCode ? { mfaRecoveryUntil: Math.floor(Date.now() / 1000) + 10 * 60 } : {})
-      },
-      secret(),
-      { issuer: issuer(), audience: audience(), expiresIn: SESSION_TTL_SECONDS, jwtid: crypto.randomUUID() }
-    );
+    const token = createSessionToken(user, {
+      ...(usedRecoveryCode ? { mfaRecoveryUntil: Math.floor(Date.now() / 1000) + 10 * 60 } : {})
+    });
 
     setSessionCookie(res, token);
     return res.status(200).json({

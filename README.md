@@ -264,6 +264,15 @@ si vous voulez aussi supprimer les données persistantes locales.
 
 Les principales ressources sont accessibles sous `/auth`, `/users`, `/produits`, `/panier` et `/comments`. Les opérations protégées nécessitent le cookie de session qui contient le JWT ; certaines sont réservées à un rôle particulier. Les méthodes, paramètres et formats de requête sont détaillés dans Swagger. Les routes d'administration sont regroupées sous `/users/admin` et contrôlées côté serveur.
 
+Sur `PATCH /users/me`, les modifications du nom seul restent simples. Modifier
+l'adresse e-mail ou le mot de passe exige le mot de passe actuel et, si le MFA
+est activé, un code TOTP ou de secours inutilisé. Après une modification de ces
+identifiants, `User.passwordChangedAt` invalide les anciens JWT ; le serveur
+remplace le cookie de la requête courante par une nouvelle session. Vérification
+manuelle : garder un ancien cookie, changer les identifiants, puis appeler
+`GET /users/me` avec l'ancien cookie (réponse `401`) et avec le cookie renouvelé
+(réponse `200`).
+
 L'ajout d'un produit accepte un champ de fichier `image` (JPEG, PNG ou WebP,
 maximum 5 Mo) dans une requête `multipart/form-data`. Le serveur vérifie à la
 fois l'extension et la signature réelle du fichier, génère son propre nom et le
@@ -271,7 +280,13 @@ stocke dans `UPLOAD_DIR`, hors du contenu servi comme pages publiques. Les
 fichiers `.php`, `.svg` et les scripts renommés en `.jpg` sont refusés. Les images
 sont disponibles via `/produits/images/:fileName`, toujours en pièce jointe avec
 `X-Content-Type-Options: nosniff`. `imageUrl` reste accepté pour compatibilité,
-mais ne peut pas être envoyé en même temps que `image`.
+mais doit être une URL HTTPS valide sans identifiants intégrés et ne peut pas
+être envoyé en même temps que `image`. Le serveur valide aussi les données du
+produit : nom non vide limité à 120 caractères, description limitée à 2 000,
+prix strictement positif jusqu'à 100 000 et stock entier entre 0 et 1 000 000.
+L'ajout et le changement de quantité dans le panier vérifient le stock courant,
+y compris la quantité déjà présente pour le produit ; un dépassement renvoie
+`409 Stock insuffisant`.
 
 Récupérez d'abord un jeton CSRF et gardez le cookie reçu, puis envoyez le jeton
 dans `X-CSRF-Token` avec le cookie de session :
